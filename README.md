@@ -246,7 +246,7 @@ To use the controller you can send `controller_request` messages and the respons
 The available methods are:
 
 - namespace: `scene`
-  - method: `getScreenshot` params: `[width: number, height: number]` result: `string` (a PNG data URL; with the Unity renderer it is the live framing captured at that size, controls excluded, transparent when `disableBackground` is set, and the request fails while the preview is still loading)
+  - method: `getScreenshot` params: `[width: number, height: number]` result: `string` (a PNG data URL; with the Unity renderer it is the live framing captured at that size, controls and the floor shadow and glow excluded, transparent when `disableBackground` is set, and the request fails while the preview is still loading)
   - method: `getMetrics` params: `[]` result: `Metrics`
 - namespace: `emote`
   - method: `play` params: `[]` result: `void`

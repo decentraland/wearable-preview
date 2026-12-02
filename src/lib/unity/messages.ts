@@ -1,5 +1,6 @@
 import { captureException, captureMessage } from '../sentry'
 import { inferHideControls } from './controls'
+import { setFloor } from './floor'
 
 export enum UnityMethod {
   // Property setters
@@ -280,9 +281,7 @@ export const sendIndividualOverrideMessages = (
   // Babylon draws neither. A transparent background alone does not: pages lay the canvas over their own
   // artwork and keep the floor.
   if (isOverridden('showThumbnailBoundaries')) {
-    const floor = overrides.showThumbnailBoundaries === true ? 'off' : 'on'
-    sendUnityMessage(unityInstance, UnityMethod.SET_SHADOW, floor)
-    sendUnityMessage(unityInstance, UnityMethod.SET_GLOW, floor)
+    setFloor(unityInstance, overrides.showThumbnailBoundaries !== true)
   }
 
   // Babylon's "no default emote" is the renderer's emote `none`; an emote named alongside it wins
