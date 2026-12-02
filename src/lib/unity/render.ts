@@ -6,6 +6,7 @@ import { getSpringBoneParamsFromMetadata, isWearable } from '../wearable'
 import { loadUnityInstance } from './loader'
 import { watchAudioReady } from './audio'
 import { createSceneController } from './scene'
+import { floorFromUrl, initFloor } from './floor'
 import { createEmoteController } from './emote'
 import { createPhysicsController } from './physics'
 
@@ -88,6 +89,7 @@ export async function render(
     const socialEmote = config?.socialEmote || undefined
     const previewEmote = (config?.emote as PreviewEmote) || null
 
+    initFloor(instance, floorFromUrl(window.location.href))
     const sceneController = createSceneController(instance)
     const emoteController = createEmoteController(instance, emoteDefinition, socialEmote, previewEmote)
     const physicsController = createPhysicsController(instance)
