@@ -17,15 +17,19 @@ function stateOf(instance: UnityInstance): FloorState {
   return state
 }
 
-// Guarded like sendUnityMessage: a throw here would leave a capture count stuck.
-function send(instance: UnityInstance, floor: Floor) {
+// Guarded like sendUnityMessage, each on its own: a throw here would leave a capture count stuck.
+function sendOne(instance: UnityInstance, method: 'SetShadow' | 'SetGlow', on: boolean) {
   try {
-    instance.SendMessage('JSBridge', 'SetShadow', floor.shadow ? 'on' : 'off')
-    instance.SendMessage('JSBridge', 'SetGlow', floor.glow ? 'on' : 'off')
+    instance.SendMessage('JSBridge', method, on ? 'on' : 'off')
   } catch (error) {
-    console.error('Failed to send the floor state to Unity:', error)
-    captureException(error, { floor })
+    console.error(`Failed to send ${method} to Unity:`, error)
+    captureException(error, { method, on })
   }
+}
+
+function send(instance: UnityInstance, floor: Floor) {
+  sendOne(instance, 'SetShadow', floor.shadow)
+  sendOne(instance, 'SetGlow', floor.glow)
 }
 
 /** Records the floor the instance booted with, without messaging it. */

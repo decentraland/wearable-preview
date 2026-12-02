@@ -155,7 +155,7 @@ export async function createScene(
     const frameTexture = AdvancedDynamicTexture.CreateFullscreenUI('UI')
     const thumbnailBoundaries = new Rectangle()
     // A thumbnail capture keeps the camera's vertical extent at a 1:1 aspect: a full-height centred
-    // square, whatever the canvas proportions. Height is set last so it drives the ratio.
+    // square, whatever the canvas proportions. Setting height makes it the master side for fixedRatio.
     thumbnailBoundaries.height = 1
     thumbnailBoundaries.fixedRatio = 1
     thumbnailBoundaries.color = '#736E7D'
