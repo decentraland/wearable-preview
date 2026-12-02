@@ -281,7 +281,8 @@ export const sendIndividualOverrideMessages = (
   // Babylon draws neither. A transparent background alone does not: pages lay the canvas over their own
   // artwork and keep the floor.
   if (isOverridden('showThumbnailBoundaries')) {
-    setFloor(unityInstance, overrides.showThumbnailBoundaries !== true)
+    const visible = overrides.showThumbnailBoundaries !== true
+    setFloor(unityInstance, { shadow: visible, glow: visible })
   }
 
   // Babylon's "no default emote" is the renderer's emote `none`; an emote named alongside it wins

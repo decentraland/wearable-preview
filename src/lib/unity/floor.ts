@@ -1,25 +1,60 @@
+import { captureException } from '../sentry'
 import { UnityInstance } from './render'
 
-const hidden = new WeakMap<UnityInstance, boolean>()
+export type Floor = { shadow: boolean; glow: boolean }
 
-/** Records the floor state an instance booted with, from its URL, without messaging it. */
-export function initFloor(instance: UnityInstance, visible: boolean) {
-  hidden.set(instance, !visible)
+type FloorState = { wanted: Floor; captures: number }
+
+const HIDDEN: Floor = { shadow: false, glow: false }
+const states = new WeakMap<UnityInstance, FloorState>()
+
+function stateOf(instance: UnityInstance): FloorState {
+  let state = states.get(instance)
+  if (!state) {
+    state = { wanted: { shadow: true, glow: true }, captures: 0 }
+    states.set(instance, state)
+  }
+  return state
 }
 
-/** Shows or hides the floor shadow and glow, remembering the choice so a capture can restore it. */
-export function setFloor(instance: UnityInstance, visible: boolean) {
-  hidden.set(instance, !visible)
-  sendFloor(instance, visible)
+// Guarded like sendUnityMessage: a throw here would leave a capture count stuck.
+function send(instance: UnityInstance, floor: Floor) {
+  try {
+    instance.SendMessage('JSBridge', 'SetShadow', floor.shadow ? 'on' : 'off')
+    instance.SendMessage('JSBridge', 'SetGlow', floor.glow ? 'on' : 'off')
+  } catch (error) {
+    console.error('Failed to send the floor state to Unity:', error)
+    captureException(error, { floor })
+  }
 }
 
-export function isFloorVisible(instance: UnityInstance) {
-  return !hidden.get(instance)
+/** Records the floor the instance booted with, without messaging it. */
+export function initFloor(instance: UnityInstance, floor: Floor) {
+  stateOf(instance).wanted = floor
 }
 
-/** Shows or hides the floor for a moment without changing what the page asked for. */
-export function sendFloor(instance: UnityInstance, visible: boolean) {
-  const value = visible ? 'on' : 'off'
-  instance.SendMessage('JSBridge', 'SetShadow', value)
-  instance.SendMessage('JSBridge', 'SetGlow', value)
+/** The floor the instance boots with: the `shadow` and `glow` params Unity reads from the page URL. */
+export function floorFromUrl(url: string): Floor {
+  const params = new URL(url).searchParams
+  return { shadow: params.get('shadow') !== 'off', glow: params.get('glow') !== 'off' }
+}
+
+/** Applies the page's floor choice; during a capture it is only recorded, and applied once the capture ends. */
+export function setFloor(instance: UnityInstance, floor: Floor) {
+  const state = stateOf(instance)
+  state.wanted = floor
+  if (state.captures === 0) send(instance, floor)
+}
+
+/** Runs a capture with the floor hidden, then restores the page's choice once the last capture in flight settles. */
+export async function withFloorHidden<T>(instance: UnityInstance, capture: () => Promise<T>): Promise<T> {
+  const state = stateOf(instance)
+  if (state.captures === 0) send(instance, HIDDEN)
+  state.captures++
+  try {
+    return await capture()
+  } finally {
+    state.captures--
+    if (state.captures === 0) send(instance, state.wanted)
+  }
 }
