@@ -105,7 +105,7 @@ describe('sendIndividualOverrideMessages', () => {
     expect(sent).toEqual([['ClearUrls'], ['AddUrl', 'https://example.com/a.json'], ['Reload']])
   })
 
-  it('maps a transparent background to the live background setter, with no shadow or glow', () => {
+  it('maps a transparent background to the live background setter, keeping the shadow and glow', () => {
     const { instance, sent } = fakeInstance()
 
     sendIndividualOverrideMessages(
@@ -114,10 +114,33 @@ describe('sendIndividualOverrideMessages', () => {
       sources(['background', 'disableBackground']),
     )
 
-    expect(sent).toEqual([
-      ['SetBackground', '00000000'],
+    expect(sent).toEqual([['SetBackground', '00000000']])
+  })
+
+  it('turns the shadow and glow off with the thumbnail boundaries, and back on without them', () => {
+    const shown = fakeInstance()
+    sendIndividualOverrideMessages(
+      shown.instance,
+      { showThumbnailBoundaries: true },
+      sources(['showThumbnailBoundaries']),
+    )
+    expect(shown.sent).toEqual([
       ['SetShadow', 'off'],
       ['SetGlow', 'off'],
+      ['SetShowThumbnailBoundaries', 'true'],
+      ['SetHideControls', 'true'],
+    ])
+
+    const hidden = fakeInstance()
+    sendIndividualOverrideMessages(
+      hidden.instance,
+      { showThumbnailBoundaries: false },
+      sources(['showThumbnailBoundaries']),
+    )
+    expect(hidden.sent).toEqual([
+      ['SetShadow', 'on'],
+      ['SetGlow', 'on'],
+      ['SetShowThumbnailBoundaries', 'false'],
     ])
   })
 

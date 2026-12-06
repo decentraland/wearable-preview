@@ -1,5 +1,6 @@
 import { ISceneController, Metrics } from '@dcl/schemas'
 import { UnityInstance } from './render'
+import { withFloorHidden } from './floor'
 
 enum UnityMessage {
   SET_MODE = 'SetMode',
@@ -65,7 +66,11 @@ export function createSceneController(instance: UnityInstance): ISceneController
       // A pixel size asks for a capture of the live framing at that size, chrome excluded; without one
       // the renderer sends the whole canvas as it is on screen.
       const size = isPixelSize(width) && isPixelSize(height) ? `${width},${height}` : ''
-      const png = await query<string>(instance, UnityMessage.TAKE_SCREENSHOT, size, UnityMessagePayload.SCREENSHOT)
+      // A screenshot is a thumbnail capture, where the floor shadow and glow would print into the image
+      // (Babylon draws neither), so they go off for the capture only and pages keep them on screen.
+      const png = await withFloorHidden(instance, () =>
+        query<string>(instance, UnityMessage.TAKE_SCREENSHOT, size, UnityMessagePayload.SCREENSHOT),
+      )
       return BASE64_IMAGE_HEADER + png
     },
     getMetrics: () => {

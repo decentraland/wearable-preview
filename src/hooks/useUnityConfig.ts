@@ -447,9 +447,10 @@ export function useUnityConfig(): [UnityPreviewConfig | null, boolean, string | 
                 showSceneBoundaries: toQueryFlag(newConfig.showSceneBoundaries),
                 socialEmote: newConfig.socialEmote ? JSON.stringify(newConfig.socialEmote) : '',
               }
-              // A transparent background is a capture for a thumbnail, where the floor shadow and glow
-              // would print into it; Babylon draws neither. Only ever set, as hideControls below.
-              if (background.transparent) {
+              // Thumbnail boundaries frame a thumbnail capture, where the floor shadow and glow would
+              // print into it; Babylon draws neither. A transparent background alone does not: pages lay
+              // the canvas over their own artwork and keep the floor. Only ever set, as hideControls below.
+              if (newConfig.showThumbnailBoundaries) {
                 queryParams.shadow = 'off'
                 queryParams.glow = 'off'
               }
