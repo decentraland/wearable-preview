@@ -167,6 +167,15 @@ describe('unity scene controller', () => {
     await expect(controller.getMetrics()).resolves.toEqual({ triangles: 1 })
   })
 
+  it('rejects a metrics query refused mid-reload with a PreviewReloadingError', async () => {
+    const { controller } = fakeUnity({
+      GetMetrics: () => answer('request-failed', { request: 'metrics', reason: 'The preview is reloading' }),
+    })
+    const error = await controller.getMetrics().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(PreviewReloadingError)
+    expect(isPreviewReloadingError(error)).toBe(true)
+  })
+
   it('stops listening once answered', async () => {
     const removed = vi.spyOn(window, 'removeEventListener')
     const { controller } = fakeUnity({ GetMetrics: () => answer('metrics', {}) })
