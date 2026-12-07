@@ -17,7 +17,9 @@ export const useOverrides = () => {
     ) {
       const options: PreviewOptionsWithBlobs = (event.data.payload as PreviewMessagePayload<PreviewMessageType.UPDATE>)
         .options
-      if (!equal(overrides, options)) {
+      // Blobs are cloned into new objects on every message and deep-equal treats any two as equal, so
+      // an update carrying files always applies; the parent sends one only when its files change.
+      if (options.blob || options.blobs || !equal(overrides, options)) {
         setOverrides(options)
       }
     }

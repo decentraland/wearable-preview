@@ -341,8 +341,8 @@ export async function createConfig(options: PreviewOptionsWithBlobs = {}): Promi
   // wearables passed as base64
   const base64s = options.base64s || []
 
-  const blob = options.blob ? fromBlob(options.blob) : null
-  const blobs = (options.blobs || []).map(fromBlob)
+  const blobs = fromBlobs([...(options.blob ? [options.blob] : []), ...(options.blobs || [])])
+  const blob = options.blob ? blobs.shift()! : null
 
   let wearables: WearableDefinition[] = []
   let emotes: EmoteDefinition[] = []
@@ -534,6 +534,34 @@ function fromBlobRepresentation<T extends WearableRepresentationWithBlobs | Emot
       url: URL.createObjectURL(content.blob),
     })),
   }
+}
+
+// Singleton by design: the page hosts exactly one preview, on one renderer. A second concurrent
+// instance would revoke this one's object URLs.
+let previousObjectUrls: string[] = []
+
+/**
+ * Converts one update's items with blobs. Revokes the previous
+ * update's object URLs first: every stale URL pins its files in memory, and revoking per item would
+ * break the earlier items of the same update.
+ */
+export function fromBlobs(
+  itemsWithBlobs: (WearableWithBlobs | EmoteWithBlobs)[],
+): (WearableDefinition | EmoteDefinition)[] {
+  for (const url of previousObjectUrls) {
+    URL.revokeObjectURL(url)
+  }
+  previousObjectUrls = []
+
+  return itemsWithBlobs.map((itemWithBlobs) => {
+    const definition = fromBlob(itemWithBlobs)
+    const representations =
+      'emoteDataADR74' in definition ? definition.emoteDataADR74.representations : definition.data.representations
+    for (const representation of representations) {
+      previousObjectUrls.push(...representation.contents.map((content) => content.url))
+    }
+    return definition
+  })
 }
 
 export function fromBlob(itemWithBlobs: WearableWithBlobs | EmoteWithBlobs): WearableDefinition | EmoteDefinition {

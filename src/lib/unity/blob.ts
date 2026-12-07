@@ -1,10 +1,6 @@
 import { EmoteDefinition, EmoteWithBlobs, WearableDefinition, WearableWithBlobs } from '@dcl/schemas'
-import { fromBlob } from '../config'
+import { fromBlobs } from '../config'
 import { isEmote } from '../emote'
-
-// Singleton by design: the page hosts exactly one preview instance. A second concurrent instance
-// would revoke this one's object URLs.
-let previousObjectUrls: string[] = []
 
 /**
  * Converts items with blobs into the base64-encoded definition JSONs that the renderer accepts via
@@ -12,23 +8,7 @@ let previousObjectUrls: string[] = []
  * other content URL.
  */
 export function blobsToBase64Definitions(itemsWithBlobs: (WearableWithBlobs | EmoteWithBlobs)[]): string[] {
-  // Revoke the previous update's URLs once, before converting this one's items: callers hot-swap
-  // models repeatedly (e.g. the builder's live preview) and every stale URL would pin its GLB in
-  // memory, while revoking per item would break the earlier items of the same update.
-  for (const url of previousObjectUrls) {
-    URL.revokeObjectURL(url)
-  }
-  previousObjectUrls = []
-
-  return itemsWithBlobs.map((itemWithBlobs) => {
-    const definition = fromBlob(itemWithBlobs)
-    const representations =
-      'emoteDataADR74' in definition ? definition.emoteDataADR74.representations : definition.data.representations
-    for (const representation of representations) {
-      previousObjectUrls.push(...representation.contents.map((content) => content.url))
-    }
-    return definitionToBase64(definition)
-  })
+  return fromBlobs(itemsWithBlobs).map(definitionToBase64)
 }
 
 function definitionToBase64(definition: WearableDefinition | EmoteDefinition): string {

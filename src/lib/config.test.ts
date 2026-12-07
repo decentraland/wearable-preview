@@ -74,3 +74,21 @@ describe('createConfig with blobs', () => {
     expect(config.item?.id).toBe('emote')
   })
 })
+
+describe('createConfig object URLs', () => {
+  it('revokes the previous update object URLs on the next one', async () => {
+    let created = 0
+    const revoked: string[] = []
+    URL.createObjectURL = () => `blob:test/${created++}`
+    URL.revokeObjectURL = (url: string) => {
+      revoked.push(url)
+    }
+    const options = { blob: wearableWithBlobs('hat-1'), blobs: [emoteWithBlobs], disableDefaultWearables: true }
+
+    await createConfig(options)
+    revoked.length = 0
+    await createConfig(options)
+
+    expect(revoked).toEqual(['blob:test/0', 'blob:test/1'])
+  })
+})
