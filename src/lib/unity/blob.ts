@@ -7,27 +7,31 @@ import { isEmote } from '../emote'
 let previousObjectUrls: string[] = []
 
 /**
- * Converts an item with blobs into the base64-encoded definition JSON that the renderer accepts
- * via AddBase64. The blobs become object URLs, local to this document, that Unity downloads like
- * any other content URL. Also returns the parsed definition so callers can inspect it.
+ * Converts items with blobs into the base64-encoded definition JSONs that the renderer accepts via
+ * AddBase64. The blobs become object URLs, local to this document, that Unity downloads like any
+ * other content URL.
  */
-export function blobToBase64Definition(itemWithBlobs: WearableWithBlobs | EmoteWithBlobs): {
-  base64: string
-  definition: WearableDefinition | EmoteDefinition
-} {
-  // Revoke the URLs from the previous call: callers hot-swap models repeatedly (e.g. the builder's
-  // live preview) and every stale URL would pin its GLB in memory.
+export function blobsToBase64Definitions(itemsWithBlobs: (WearableWithBlobs | EmoteWithBlobs)[]): string[] {
+  // Revoke the previous update's URLs once, before converting this one's items: callers hot-swap
+  // models repeatedly (e.g. the builder's live preview) and every stale URL would pin its GLB in
+  // memory, while revoking per item would break the earlier items of the same update.
   for (const url of previousObjectUrls) {
     URL.revokeObjectURL(url)
   }
+  previousObjectUrls = []
 
-  const definition = fromBlob(itemWithBlobs)
-  const representations =
-    'emoteDataADR74' in definition ? definition.emoteDataADR74.representations : definition.data.representations
-  previousObjectUrls = representations.flatMap((representation) =>
-    representation.contents.map((content) => content.url),
-  )
+  return itemsWithBlobs.map((itemWithBlobs) => {
+    const definition = fromBlob(itemWithBlobs)
+    const representations =
+      'emoteDataADR74' in definition ? definition.emoteDataADR74.representations : definition.data.representations
+    for (const representation of representations) {
+      previousObjectUrls.push(...representation.contents.map((content) => content.url))
+    }
+    return definitionToBase64(definition)
+  })
+}
 
+function definitionToBase64(definition: WearableDefinition | EmoteDefinition): string {
   // btoa alone throws on code points above 0xFF, so encode as UTF-8 bytes first (the renderer
   // decodes with Encoding.UTF8.GetString).
   const bytes = new TextEncoder().encode(JSON.stringify(definition))
@@ -35,10 +39,10 @@ export function blobToBase64Definition(itemWithBlobs: WearableWithBlobs | EmoteW
   for (const byte of bytes) {
     binary += String.fromCharCode(byte)
   }
-  return { base64: btoa(binary), definition }
+  return btoa(binary)
 }
 
-/** Inverse of `blobToBase64Definition`'s encoding; also decodes plain-ASCII base64 from other callers. @throws {DOMException|SyntaxError} on malformed base64 or invalid JSON. */
+/** Inverse of `blobsToBase64Definitions`'s encoding; also decodes plain-ASCII base64 from other callers. @throws {DOMException|SyntaxError} on malformed base64 or invalid JSON. */
 export function base64ToDefinition(base64: string): WearableDefinition | EmoteDefinition {
   const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
   return JSON.parse(new TextDecoder().decode(bytes))

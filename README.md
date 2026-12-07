@@ -191,6 +191,16 @@ sendMessage(iframe.contentWindow, PreviewMessageType.UPDATE, {
 })
 ```
 
+Unpublished items can be sent as files, which can't travel in the URL. `blob` takes one item (`WearableWithBlobs` or `EmoteWithBlobs` from `@dcl/schemas`), shown on its own like `contract`/`item`. `blobs` takes a list of them and, like `base64` items, shows the full avatar wearing their wearables and playing their emotes.
+
+```ts
+sendMessage(iframe.contentWindow, PreviewMessageType.UPDATE, {
+  options: {
+    blobs: [hatWithBlobs, shirtWithBlobs],
+  },
+})
+```
+
 ### iframe Events
 
 You can listen to events sent by the iframe via `postMessage`.
