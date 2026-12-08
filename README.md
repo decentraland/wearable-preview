@@ -144,7 +144,7 @@ With the Unity renderer, a mount that passes no `unityMode` runs in `marketplace
 
 With the Unity renderer, `zoom`, `wheelZoom`, `wheelStart`, `camera`, `offsetX/Y`, `panning` and the three locks are forwarded by name and scaled the same way, and a later update of any of them applies to the live view without a reload. `zoomScale`, `cameraX/Y/Z` and `wheelPrecision` are Babylon-only.
 
-Unity only, and only through an `update` message (it is not a URL parameter): `freeOrbit: true` lets the avatar camera orbit nearly straight up and down, under the floor included, as Babylon's does, instead of the default -10° to 40°. The item editors turn it on; other pages keep the narrow range.
+Unity only, and only through an `update` message (it is not a URL parameter): `freeOrbit: true` lets the avatar camera orbit nearly straight up and down, under the floor included, as Babylon's does, instead of the default -10° to 40°. A page turns it on explicitly (the creators-website item editor does); other pages keep the narrow range. A later `update` without it leaves it on, so send `freeOrbit: false` to go back to the narrow range.
 
 #### Display Options
 
