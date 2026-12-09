@@ -3,7 +3,7 @@ import classNames from 'classnames'
 import { PreviewType, PreviewMessageType, sendMessage, PreviewRenderer, PreviewEmote } from '@dcl/schemas'
 
 import { sendIndividualOverrideMessages, sendUnityMessage, UnityMethod } from '../../lib/unity/messages'
-import { blobToBase64Definition, findBase64Emote } from '../../lib/unity/blob'
+import { blobsToBase64Definitions, findBase64Emote } from '../../lib/unity/blob'
 import { UnityEmoteController } from '../../lib/unity/emote'
 import { getParent } from '../../lib/parent'
 import { captureException } from '../../lib/sentry'
@@ -253,15 +253,16 @@ const useUnityOverrides = (
     }
 
     if (Object.keys(overridesData).length > 0) {
-      // Unity has no blob channel: repackage the item as a base64 definition whose contents are
-      // object URLs local to this document, and let it ride the existing AddBase64 flow. Done here
+      // Unity has no blob channel: repackage the items as base64 definitions whose contents are
+      // object URLs local to this document, and let them ride the existing AddBase64 flow. Done here
       // rather than in the memo above because creating/revoking object URLs is a side effect.
       const data = { ...overridesData }
-      if (data.blob) {
-        const { base64 } = blobToBase64Definition(data.blob)
-        data.base64s = [...(data.base64s ?? []), base64]
-        delete data.blob
+      if (data.blob || data.blobs) {
+        const itemsWithBlobs = [...(data.blob ? [data.blob] : []), ...(data.blobs ?? [])]
+        data.base64s = [...(data.base64s ?? []), ...blobsToBase64Definitions(itemsWithBlobs)]
       }
+      delete data.blob
+      delete data.blobs
       // The emote controller was created before these arrived (useUnityConfig only resolves
       // contract items), so hand it the streamed definition: isLooped() and the social emote
       // queries read from it. Unity loops the clip on its own, but a controller without the

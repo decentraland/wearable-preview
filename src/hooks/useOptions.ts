@@ -9,11 +9,12 @@ import {
   PreviewUnityMode,
 } from '@dcl/schemas'
 import { SocialEmoteAnimation } from '@dcl/schemas/dist/dapps/preview/social-emote-animation'
+import { PreviewOptionsWithBlobs } from '../lib/config'
 import { parseZoom } from '../lib/zoom'
 import { useOverrides } from './useOverrides'
 
 export interface OptionsWithSource {
-  options: PreviewOptions
+  options: PreviewOptionsWithBlobs
   overrideSources: Record<string, boolean>
 }
 
@@ -147,7 +148,7 @@ export const useOptions = (): OptionsWithSource => {
     // Track which properties came from overrides
     const overrideSources: Record<string, boolean> = {}
     Object.keys(overrides).forEach((key) => {
-      if (overrides[key as keyof PreviewOptions] !== undefined) {
+      if (overrides[key as keyof PreviewOptionsWithBlobs] !== undefined) {
         overrideSources[key] = true
       }
     })

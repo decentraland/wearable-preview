@@ -37,6 +37,11 @@ import {
 } from './wearable'
 import { computeZoom, getZoom } from './zoom'
 
+/** `blobs` carries several unpublished items as files; it arrives only by an UPDATE message. */
+export type PreviewOptionsWithBlobs = PreviewOptions & {
+  blobs?: (WearableWithBlobs | EmoteWithBlobs)[]
+}
+
 const DEFAULT_PROFILE = 'default'
 const QUANTITY_OF_PARTS_ON_SHORTENED_ITEMS_URN = 6
 const THIRD_PARTY_URN_ID = 'collections-thirdparty'
@@ -234,6 +239,7 @@ async function fetchWearablesAndEmotes(
   urns: string[],
   urls: string[],
   base64s: string[],
+  blobDefinitions: (WearableDefinition | EmoteDefinition)[],
   bodyShape: BodyShape,
   includeDefaultWearables: boolean,
   includeFacialFeatures: boolean,
@@ -247,10 +253,18 @@ async function fetchWearablesAndEmotes(
       fetchURLs(urls),
     ])
   const [wearablesFromBase64, emotesFromBase64] = parseBase64s(base64s)
+  const wearablesFromBlobs = blobDefinitions.filter(isWearable)
+  const emotesFromBlobs = blobDefinitions.filter(isEmote)
 
   // merge wearables and emotes from all sources
-  let wearables = [...wearablesFromProfile, ...wearablesFromURNs, ...wearablesFromURLs, ...wearablesFromBase64]
-  const emotes = [...emotesFromURNs, ...emotesFromURLs, ...emotesFromBase64]
+  let wearables = [
+    ...wearablesFromProfile,
+    ...wearablesFromURNs,
+    ...wearablesFromURLs,
+    ...wearablesFromBase64,
+    ...wearablesFromBlobs,
+  ]
+  const emotes = [...emotesFromURNs, ...emotesFromURLs, ...emotesFromBase64, ...emotesFromBlobs]
 
   // filter out wearables that don't have a representation for the body shape
   wearables = wearables.filter((wearable) => hasWearableRepresentation(wearable, bodyShape))
@@ -283,7 +297,7 @@ async function fetchWearablesAndEmotes(
   return [wearables, emotes]
 }
 
-export async function createConfig(options: PreviewOptions = {}): Promise<PreviewConfig> {
+export async function createConfig(options: PreviewOptionsWithBlobs = {}): Promise<PreviewConfig> {
   const { contractAddress, tokenId, itemId } = options
 
   const peerUrl = options.peerUrl || config.get('PEER_URL')
@@ -327,7 +341,8 @@ export async function createConfig(options: PreviewOptions = {}): Promise<Previe
   // wearables passed as base64
   const base64s = options.base64s || []
 
-  const blob = options.blob ? fromBlob(options.blob) : null
+  const blobs = fromBlobs([...(options.blob ? [options.blob] : []), ...(options.blobs || [])])
+  const blob = options.blob ? blobs.shift()! : null
 
   let wearables: WearableDefinition[] = []
   let emotes: EmoteDefinition[] = []
@@ -339,13 +354,21 @@ export async function createConfig(options: PreviewOptions = {}): Promise<Previe
   }
 
   // if loading multiple wearables (either from URNs or URLs), or if wearable is emote, render full avatar
-  if (urns.length > 0 || urls.length > 0 || base64s.length > 0 || (item && isEmote(item)) || options.profile) {
+  if (
+    urns.length > 0 ||
+    urls.length > 0 ||
+    base64s.length > 0 ||
+    blobs.length > 0 ||
+    (item && isEmote(item)) ||
+    options.profile
+  ) {
     type = PreviewType.AVATAR
     const [allWearables, allEmotes] = await fetchWearablesAndEmotes(
       profile,
       urns,
       urls,
       base64s,
+      blobs,
       bodyShape,
       !options.disableDefaultWearables && !profile?.avatar,
       !options.disableFace,
@@ -511,6 +534,34 @@ function fromBlobRepresentation<T extends WearableRepresentationWithBlobs | Emot
       url: URL.createObjectURL(content.blob),
     })),
   }
+}
+
+// Singleton by design: the page hosts exactly one preview, on one renderer. A second concurrent
+// instance would revoke this one's object URLs.
+let previousObjectUrls: string[] = []
+
+/**
+ * Converts one update's items with blobs. Revokes the previous
+ * update's object URLs first: every stale URL pins its files in memory, and revoking per item would
+ * break the earlier items of the same update.
+ */
+export function fromBlobs(
+  itemsWithBlobs: (WearableWithBlobs | EmoteWithBlobs)[],
+): (WearableDefinition | EmoteDefinition)[] {
+  for (const url of previousObjectUrls) {
+    URL.revokeObjectURL(url)
+  }
+  previousObjectUrls = []
+
+  return itemsWithBlobs.map((itemWithBlobs) => {
+    const definition = fromBlob(itemWithBlobs)
+    const representations =
+      'emoteDataADR74' in definition ? definition.emoteDataADR74.representations : definition.data.representations
+    for (const representation of representations) {
+      previousObjectUrls.push(...representation.contents.map((content) => content.url))
+    }
+    return definition
+  })
 }
 
 export function fromBlob(itemWithBlobs: WearableWithBlobs | EmoteWithBlobs): WearableDefinition | EmoteDefinition {
