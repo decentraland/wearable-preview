@@ -44,6 +44,22 @@ describe('sendIndividualOverrideMessages', () => {
     ])
   })
 
+  it('opens the full orbit on the live view without a reload', () => {
+    const { instance, sent } = fakeInstance()
+
+    sendIndividualOverrideMessages(instance, { freeOrbit: true }, sources(['freeOrbit']))
+
+    expect(sent).toEqual([['SetFreeOrbit', 'true']])
+  })
+
+  it('closes the full orbit again on the live view without a reload', () => {
+    const { instance, sent } = fakeInstance()
+
+    sendIndividualOverrideMessages(instance, { freeOrbit: false }, sources(['freeOrbit']))
+
+    expect(sent).toEqual([['SetFreeOrbit', 'false']])
+  })
+
   it('shows the scene boundaries and tunes the wheel on the live view', () => {
     const { instance, sent } = fakeInstance()
 
