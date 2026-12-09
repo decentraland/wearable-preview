@@ -41,17 +41,7 @@ const UNCOMPRESSED_RENDERER_BUILD: RendererBuildConfig = {
   symbolUrl: '/unity/Build/avatar-preview-renderer.symbols.json',
 }
 
-// TEMP(QA): load the renderer from the unity-explorer #10757 Vercel preview. Revert before merging.
-const QA_RENDERER_BASE = 'https://unity-explorer-kofuihqjn-decentraland1.vercel.app/Build'
-const QA_RENDERER_BUILD: RendererBuildConfig = {
-  dataUrl: `${QA_RENDERER_BASE}/avatar-preview-renderer.data`,
-  frameworkUrl: `${QA_RENDERER_BASE}/avatar-preview-renderer.framework.js`,
-  codeUrl: `${QA_RENDERER_BASE}/avatar-preview-renderer.wasm`,
-  symbolUrl: `${QA_RENDERER_BASE}/avatar-preview-renderer.symbols.json`,
-}
-
 function getRendererBuildConfig(): RendererBuildConfig {
-  return QA_RENDERER_BUILD
   if (process.env.NODE_ENV !== 'production' && import.meta.env.VITE_RENDERER_USE_UNCOMPRESSED === 'true') {
     console.log('[UNITY] Using uncompressed renderer build')
     return UNCOMPRESSED_RENDERER_BUILD
@@ -78,7 +68,7 @@ export async function render(
     watchAudioReady()
     instance = (await loadUnityInstance(
       canvas,
-      `${QA_RENDERER_BASE}/avatar-preview-renderer.loader.js`,
+      '/unity/Build/avatar-preview-renderer.loader.js',
       buildConfig.dataUrl,
       buildConfig.frameworkUrl,
       buildConfig.codeUrl,

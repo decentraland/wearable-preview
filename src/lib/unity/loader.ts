@@ -18,7 +18,7 @@ declare function createUnityInstance(
 const unityLoaderCache = new Map<string, Promise<HTMLScriptElement>>()
 
 const joinUrls = (baseUrl: string, path: string): string => {
-  if (!baseUrl || /^https?:\/\//.test(path)) return path
+  if (!baseUrl) return path
 
   if (!path) return baseUrl
 
