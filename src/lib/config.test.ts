@@ -19,6 +19,7 @@ const { createConfig } = await import('./config')
 const EYEBROWS_URN = 'urn:decentraland:matic:collections-v2:0x0000000000000000000000000000000000000001:0'
 const HAT_URN = 'urn:decentraland:matic:collections-v2:0x0000000000000000000000000000000000000002:0'
 const CONTRACT_ADDRESS = '0x0000000000000000000000000000000000000003'
+const DEFAULT_EYEBROWS_URN = 'urn:decentraland:off-chain:base-avatars:eyebrows_00'
 
 function definition(id: string, category: WearableCategory, mainFile: string): WearableDefinition {
   return {
@@ -110,6 +111,39 @@ describe('createConfig', () => {
           expect(config.type).toBe(PreviewType.WEARABLE)
           expect(config.background.image).toBe(`https://peer.example/${config.item?.id}/thumbnail.png`)
         })
+      })
+    })
+
+    describe('and the requested wearable is not found', () => {
+      const MISSING_URN = 'urn:decentraland:matic:collections-v2:0x0000000000000000000000000000000000000004:0'
+
+      beforeEach(() => {
+        fetchItems.mockImplementation((urns: string[]) =>
+          Promise.resolve([
+            urns
+              .filter((urn) => urn !== MISSING_URN)
+              .map((urn) =>
+                urn === DEFAULT_EYEBROWS_URN
+                  ? definition(urn, WearableCategory.EYEBROWS, 'eyebrows.png')
+                  : definitionFor(urn),
+              ),
+            [],
+          ]),
+        )
+      })
+
+      it('should not preview the default eyebrows that took its place as a texture', async () => {
+        const config = await createConfig({ type: PreviewType.WEARABLE, urns: [MISSING_URN] })
+
+        expect(config.item?.id).toBe(DEFAULT_EYEBROWS_URN)
+        expect(config.type).toBe(PreviewType.WEARABLE)
+      })
+
+      it('should still preview the default eyebrows as a texture when they are the requested wearable', async () => {
+        const config = await createConfig({ type: PreviewType.WEARABLE, urns: [DEFAULT_EYEBROWS_URN] })
+
+        expect(config.item?.id).toBe(DEFAULT_EYEBROWS_URN)
+        expect(config.type).toBe(PreviewType.TEXTURE)
       })
     })
 
