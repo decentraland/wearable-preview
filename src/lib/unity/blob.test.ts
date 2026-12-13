@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { BodyShape, EmoteCategory, EmoteDefinition, WearableCategory, WearableDefinition } from '@dcl/schemas'
-import { base64ToDefinition, findBase64Emote } from './blob'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  BodyShape,
+  EmoteCategory,
+  EmoteDefinition,
+  WearableCategory,
+  WearableDefinition,
+  WearableWithBlobs,
+} from '@dcl/schemas'
+import { base64ToDefinition, blobsToBase64Definitions, findBase64Emote } from './blob'
 
 const encode = (definition: object) => {
   const bytes = new TextEncoder().encode(JSON.stringify(definition))
@@ -69,5 +76,66 @@ describe('findBase64Emote', () => {
 
   it('skips malformed entries', () => {
     expect(findBase64Emote([encode(emote(false)), 'not-base64!!'])?.emoteDataADR74.loop).toBe(false)
+  })
+})
+
+describe('blobsToBase64Definitions', () => {
+  const originalCreate = URL.createObjectURL
+  const originalRevoke = URL.revokeObjectURL
+  let created: number
+  let revoked: string[]
+
+  const itemWithBlobs = (id: string, files: string[]): WearableWithBlobs =>
+    ({
+      ...wearable,
+      id,
+      data: {
+        ...wearable.data,
+        representations: [
+          {
+            ...wearable.data.representations[0],
+            contents: files.map((key) => ({ key, blob: new Blob([key]) })),
+          },
+        ],
+      },
+    }) as unknown as WearableWithBlobs
+
+  beforeEach(() => {
+    created = 0
+    revoked = []
+    URL.createObjectURL = () => `blob:test/${created++}`
+    URL.revokeObjectURL = (url: string) => {
+      revoked.push(url)
+    }
+  })
+
+  afterEach(() => {
+    blobsToBase64Definitions([])
+    URL.createObjectURL = originalCreate
+    URL.revokeObjectURL = originalRevoke
+  })
+
+  it('converts every item and keeps the earlier items of the same update alive', () => {
+    const base64s = blobsToBase64Definitions([
+      itemWithBlobs('first', ['first.glb', 'first.png']),
+      itemWithBlobs('second', ['second.glb']),
+    ])
+
+    expect(base64s.map((base64) => base64ToDefinition(base64).id)).toEqual(['first', 'second'])
+    expect(
+      base64s.map((base64) =>
+        (base64ToDefinition(base64) as WearableDefinition).data.representations[0].contents.map(
+          (content) => content.url,
+        ),
+      ),
+    ).toEqual([['blob:test/0', 'blob:test/1'], ['blob:test/2']])
+    expect(revoked).toEqual([])
+  })
+
+  it('revokes the whole previous update on the next one', () => {
+    blobsToBase64Definitions([itemWithBlobs('first', ['first.glb']), itemWithBlobs('second', ['second.glb'])])
+    blobsToBase64Definitions([itemWithBlobs('third', ['third.glb'])])
+
+    expect(revoked).toEqual(['blob:test/0', 'blob:test/1'])
   })
 })

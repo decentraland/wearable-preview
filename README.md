@@ -106,6 +106,8 @@ Configure the preview via URL query parameters:
 | `url`      | A URL of a wearable or emote to load. Must return a valid [`WearableDefinition`](https://github.com/decentraland/common-schemas/blob/main/src/dapps/preview/wearable-definition.ts) or [`EmoteDefinition`](https://github.com/decentraland/common-schemas/blob/main/src/dapps/preview/emote-definition.ts). Can be used multiple times               |
 | `base64`   | A wearable or emote encoded in base64. Once parsed it should be a valid [`WearableDefinition`](https://github.com/decentraland/common-schemas/blob/main/src/dapps/preview/wearable-definition.ts) or [`EmoteDefinition`](https://github.com/decentraland/common-schemas/blob/main/src/dapps/preview/emote-definition.ts). Can be used multiple times |
 
+With the Unity renderer, a mount that passes no `unityMode` runs in `marketplace` mode, whose loading rules match Babylon's, and the view (the item on its own, or worn by the avatar) is resolved as Babylon does unless `type` is passed. `url`, `disableFace`, `disableDefaultWearables`, `peerUrl` and `marketplaceServerUrl` are forwarded by name; `disableDefaultEmotes` becomes the renderer's `emote=none`, where the avatar idles instead of holding the bind pose. `disableAutoCenter` is Babylon-only.
+
 #### Avatar Customization
 
 | Parameter   | Description                                                                                                                         |
@@ -140,20 +142,26 @@ Configure the preview via URL query parameters:
 | `lockBeta`       | If `true`, locks the beta rotation (vertical rotation)                                                                       |
 | `lockRadius`     | If `true`, locks the radius (zoom distance)                                                                                  |
 
+With the Unity renderer, `zoom`, `wheelZoom`, `wheelStart`, `camera`, `offsetX/Y`, `panning` and the three locks are forwarded by name and scaled the same way, and a later update of any of them applies to the live view without a reload. `zoomScale`, `cameraX/Y/Z` and `wheelPrecision` are Babylon-only.
+
+Unity only, and only through an `update` message (it is not a URL parameter): `freeOrbit: true` lets the avatar camera orbit nearly straight up and down, under the floor included, as Babylon's does, instead of the default -10° to 40°. A page turns it on explicitly (the creators-website item editor does); other pages keep the narrow range. A later `update` without it leaves it on, so send `freeOrbit: false` to go back to the narrow range.
+
 #### Display Options
 
-| Parameter                 | Description                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------------- |
-| `background`              | The color of the background in hex, e.g.: `ff0000`                                    |
-| `disableBackground`       | If `true`, makes the background transparent                                           |
-| `disableAutoRotate`       | If `true`, disables the auto-rotate behaviour of the camera                           |
-| `disableAutoCenter`       | If `true`, disables the auto-center around the bounding box                           |
-| `disableFace`             | If `true`, disables the facial features                                               |
-| `disableDefaultWearables` | If `true`, will not load default wearables (only loads the base body shape)           |
-| `disableFadeEffect`       | If `true`, disables CSS transitions (fade in/out effect). Useful for automation tests |
-| `disableDefaultEmotes`    | If `true` and `emote` is not passed, will not load the default IDLE emote             |
-| `showSceneBoundaries`     | If `true`, shows a cylinder representing the recommended scene boundaries             |
-| `showThumbnailBoundaries` | If `true`, shows a square representing the thumbnail boundaries                       |
+| Parameter                 | Description                                                                                                                                                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `background`              | The color of the background in hex, e.g.: `ff0000`                                                                                                                                                                                 |
+| `disableBackground`       | If `true`, makes the background transparent                                                                                                                                                                                        |
+| `disableAutoRotate`       | If `true`, disables the auto-rotate behaviour of the camera                                                                                                                                                                        |
+| `disableAutoCenter`       | If `true`, disables the auto-center around the bounding box                                                                                                                                                                        |
+| `disableFace`             | If `true`, disables the facial features                                                                                                                                                                                            |
+| `disableDefaultWearables` | If `true`, will not load default wearables (only loads the base body shape)                                                                                                                                                        |
+| `disableFadeEffect`       | If `true`, disables CSS transitions (fade in/out effect). Useful for automation tests                                                                                                                                              |
+| `disableDefaultEmotes`    | If `true` and `emote` is not passed, will not load the default IDLE emote                                                                                                                                                          |
+| `showSceneBoundaries`     | If `true`, shows a cylinder representing the recommended scene boundaries                                                                                                                                                          |
+| `showThumbnailBoundaries` | If `true`, shows a square representing the thumbnail boundaries                                                                                                                                                                    |
+| `hideControls`            | If `true`, hides the in-canvas controls of the Unity renderer (view switcher, emote and sound buttons). Set on its own when `zoom`, `wheelZoom`, `showThumbnailBoundaries` or `camera=static` is passed. Babylon draws no controls |
+| `showVRMExport`           | If `true`, shows a button that downloads the avatar as a `.vrm` file (Babylon renderer only)                                                                                                                                       |
 
 #### Configuration
 
@@ -181,6 +189,16 @@ import { PreviewMessageType, sendMessage } from '@dcl/schemas'
 sendMessage(iframe.contentWindow, PreviewMessageType.UPDATE, {
   options: {
     emote: 'dab',
+  },
+})
+```
+
+Unpublished items can be sent as files, which can't travel in the URL. `blob` takes one item (`WearableWithBlobs` or `EmoteWithBlobs` from `@dcl/schemas`), shown on its own like `contract`/`item`. `blobs` takes a list of them and, like `base64` items, shows the full avatar wearing their wearables and playing their emotes.
+
+```ts
+sendMessage(iframe.contentWindow, PreviewMessageType.UPDATE, {
+  options: {
+    blobs: [hatWithBlobs, shirtWithBlobs],
   },
 })
 ```
@@ -240,7 +258,7 @@ To use the controller you can send `controller_request` messages and the respons
 The available methods are:
 
 - namespace: `scene`
-  - method: `getScreenshot` params: `[width: number, height: number]` result: `string`
+  - method: `getScreenshot` params: `[width: number, height: number]` result: `string` (a PNG data URL; with the Unity renderer it is the live framing captured at that size, controls and the floor shadow and glow excluded, transparent when `disableBackground` is set, and the request fails while the preview is still loading)
   - method: `getMetrics` params: `[]` result: `Metrics`
 - namespace: `emote`
   - method: `play` params: `[]` result: `void`
