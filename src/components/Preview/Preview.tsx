@@ -66,6 +66,8 @@ const Preview: React.FC = () => {
         setIsLoadingModel(false)
         setIsLoaded(true)
       } else {
+        // a previous config may have been a texture: show the canvas again
+        setIs3D(true)
         // preview models
         render(canvasRef.current, config)
           .then((newController) => {

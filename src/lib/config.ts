@@ -297,6 +297,18 @@ async function fetchWearablesAndEmotes(
   return [wearables, emotes]
 }
 
+/**
+ * Whether a wearable is one of the default wearables added to fill an empty category, rather than
+ * one the caller asked for (a default URN the caller requested explicitly is not a filler).
+ */
+function isDefaultFiller(wearable: WearableDefinition, urns: string[], bodyShape: BodyShape) {
+  const id = wearable.id.toLowerCase()
+  const isDefault = getDefaultCategories().some(
+    (category) => getDefaultWearableUrn(category, bodyShape).toLowerCase() === id,
+  )
+  return isDefault && !urns.some((urn) => urn.toLowerCase() === id)
+}
+
 export async function createConfig(options: PreviewOptionsWithBlobs = {}): Promise<PreviewConfig> {
   const { contractAddress, tokenId, itemId } = options
 
@@ -472,8 +484,28 @@ export async function createConfig(options: PreviewOptionsWithBlobs = {}): Promi
    * wearables[0] = { id: "urn:...:BaseMale" }
    */
   if (options?.type === PreviewType.WEARABLE && wearables.length >= 2) {
-    type = options.type
     customWearable = wearables[1]
+    // A texture-only wearable (eyes, eyebrows, mouth) has no model to render on its own: preview it
+    // as a texture, with its thumbnail and rarity color, like any texture item, instead of failing the
+    // 3D render. Only when it is the item shown: a contract item or a blob takes precedence below.
+    // And only when it was requested: if the requested URN wasn't found, wearables[1] is the default
+    // eyebrows that filled its place, and showing them would hide that the item is missing.
+    if (
+      !item &&
+      !blob &&
+      !isDefaultFiller(customWearable, urns, bodyShape) &&
+      isTexture(getWearableRepresentationOrDefault(customWearable, bodyShape))
+    ) {
+      type = PreviewType.TEXTURE
+      background = {
+        ...background,
+        image: customWearable.thumbnail,
+        // a background color the caller asked for wins over the rarity color, as it does for items
+        ...(!options.background && isStandard(customWearable) ? { color: Rarity.getColor(customWearable.rarity) } : {}),
+      }
+    } else {
+      type = options.type
+    }
   }
 
   // the zoom scale values is used to achieve extra zoom. It was implemented as a separate option to don't break the behavior of the zoom property. By default is 1 and it makes no change to the regular zoom.
