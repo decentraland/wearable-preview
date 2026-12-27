@@ -1,16 +1,45 @@
 import { AbstractMesh, Color3, Orientation, PBRMaterial, Scene, StandardMaterial, Texture } from '@babylonjs/core'
 import { PreviewConfig, BodyShape, WearableCategory, WearableDefinition } from '@dcl/schemas'
+import { captureException } from '../sentry'
 import { hexToColor } from './utils'
 import { Asset, loadMask, loadTexture } from './scene'
 import { isCategory } from './utils'
+
+const BASE_AVATARS_URN = 'urn:decentraland:off-chain:base-avatars:'
+
+/**
+ * Waits for a texture. If it belongs to one of the standard faces and fails, it's reported and resolves to null, so
+ * the avatar is shown without it. Any other feature may be what the page is previewing, whichever option it came
+ * from, so its failure fails the preview: the page must not capture it without the item.
+ */
+async function textureOrNull(
+  texture: Promise<Texture | null>,
+  feature: WearableDefinition,
+  kind: 'texture' | 'mask',
+  bodyShape: BodyShape,
+) {
+  try {
+    return await texture
+  } catch (cause) {
+    // Babylon rejects with a plain `{ message, exception }` object
+    const reason = (cause as { message?: string } | undefined)?.message ?? String(cause)
+    const error =
+      cause instanceof Error ? cause : new Error(`Could not load the ${kind} of the ${feature.data.category}: ${reason}`)
+    if (!feature.id.startsWith(BASE_AVATARS_URN)) throw error
+    console.warn(error.message)
+    captureException(error, { phase: 'loadFacialFeature', kind, wearable: feature.id, bodyShape })
+    return null
+  }
+}
 
 function getCategoryLoader(scene: Scene, features: WearableDefinition[], bodyShape: BodyShape) {
   return async (category: WearableCategory) => {
     const feature = features.find(isCategory(category))
     if (feature) {
-      return Promise.all([loadTexture(scene, feature, bodyShape), loadMask(scene, feature, bodyShape)]) as Promise<
-        [Texture | null, Texture | null]
-      >
+      return Promise.all([
+        textureOrNull(loadTexture(scene, feature, bodyShape), feature, 'texture', bodyShape),
+        textureOrNull(loadMask(scene, feature, bodyShape), feature, 'mask', bodyShape),
+      ])
     }
     return [null, null] as [null, null]
   }
