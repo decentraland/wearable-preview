@@ -110,7 +110,7 @@ export async function render(canvas: HTMLCanvasElement, config: PreviewConfig): 
       if (bodyShape) {
         // apply facial features
         const features = wearables.filter(isFacialFeature)
-        const { eyes, eyebrows, mouth } = await getFacialFeatures(scene, features, config)
+        const { eyes, eyebrows, mouth } = await getFacialFeatures(scene, features, config.bodyShape)
         applyFacialFeatures(scene, bodyShape, eyes, eyebrows, mouth, config)
       }
 

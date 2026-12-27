@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NullEngine, Scene, Texture } from '@babylonjs/core'
-import { BodyShape, PreviewConfig, WearableCategory, WearableDefinition } from '@dcl/schemas'
+import { BodyShape, WearableCategory, WearableDefinition } from '@dcl/schemas'
 import { captureException } from '../sentry'
 import { getFacialFeatures } from './face'
 import { loadMask, loadTexture } from './scene'
@@ -8,13 +8,15 @@ import { loadMask, loadTexture } from './scene'
 vi.mock('../sentry', () => ({ captureException: vi.fn() }))
 vi.mock('./scene', () => ({ loadMask: vi.fn(), loadTexture: vi.fn() }))
 
-const feature = (category: WearableCategory) => ({ id: `urn:${category}`, data: { category } }) as WearableDefinition
+const BASE_AVATARS = 'urn:decentraland:off-chain:base-avatars'
+
+const feature = (category: WearableCategory) =>
+  ({ id: `${BASE_AVATARS}:${category}`, data: { category } }) as WearableDefinition
 
 describe('when loading the facial features', () => {
   const features = [WearableCategory.EYES, WearableCategory.EYEBROWS, WearableCategory.MOUTH].map(feature)
   // What Babylon's texture task rejects with
   const failure = { message: 'Error while trying to load image', exception: { type: 'error' } }
-  let config: PreviewConfig
   let engine: NullEngine
   let scene: Scene
   let texture: Texture
@@ -25,7 +27,6 @@ describe('when loading the facial features', () => {
 
   beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    config = { bodyShape: BodyShape.MALE } as PreviewConfig
     engine = new NullEngine()
     scene = new Scene(engine)
     texture = new Texture(null, scene)
@@ -41,38 +42,41 @@ describe('when loading the facial features', () => {
   })
 
   it('should return the texture and mask of each one', async () => {
-    const result = await getFacialFeatures(scene, features, config)
+    const result = await getFacialFeatures(scene, features, BodyShape.MALE)
     expect(result).toEqual({ eyes: [texture, mask], eyebrows: [texture, mask], mouth: [texture, mask] })
     expect(captureException).not.toHaveBeenCalled()
   })
 
   it('should leave out only the texture that fails and report it as an error', async () => {
-    vi.mocked(loadTexture).mockImplementation(failFor('urn:eyes', texture))
-    const result = await getFacialFeatures(scene, features, config)
+    vi.mocked(loadTexture).mockImplementation(failFor(`${BASE_AVATARS}:eyes`, texture))
+    const result = await getFacialFeatures(scene, features, BodyShape.MALE)
     expect(result).toEqual({ eyes: [null, mask], eyebrows: [texture, mask], mouth: [texture, mask] })
     expect(vi.mocked(captureException).mock.calls).toEqual([
       [
         new Error(`Could not load the texture of the eyes: ${failure.message}`),
-        { phase: 'loadFacialFeature', kind: 'texture', wearable: 'urn:eyes', bodyShape: BodyShape.MALE },
+        { phase: 'loadFacialFeature', kind: 'texture', wearable: `${BASE_AVATARS}:eyes`, bodyShape: BodyShape.MALE },
       ],
     ])
   })
 
   it('should keep the texture if only its mask fails', async () => {
-    vi.mocked(loadMask).mockImplementation(failFor('urn:mouth', mask))
-    const result = await getFacialFeatures(scene, features, config)
+    vi.mocked(loadMask).mockImplementation(failFor(`${BASE_AVATARS}:mouth`, mask))
+    const result = await getFacialFeatures(scene, features, BodyShape.MALE)
     expect(result.mouth).toEqual([texture, null])
     expect(captureException).toHaveBeenCalledWith(
       new Error(`Could not load the mask of the mouth: ${failure.message}`),
-      expect.objectContaining({ kind: 'mask', wearable: 'urn:mouth' }),
+      expect.objectContaining({ kind: 'mask', wearable: `${BASE_AVATARS}:mouth` }),
     )
   })
 
-  it('should fail with an error if what fails is the item being previewed', async () => {
-    config.item = features[0]
-    vi.mocked(loadTexture).mockImplementation(failFor('urn:eyes', texture))
-    await expect(getFacialFeatures(scene, features, config)).rejects.toEqual(
-      new Error(`Could not load the texture of the eyes: ${failure.message}`),
+  it.each([
+    ['texture', loadTexture],
+    ['mask', loadMask],
+  ])('should fail with an error if the %s of a feature that is not a standard one fails', async (kind, load) => {
+    const customEyes = { ...features[0], id: 'custom-eyes' }
+    vi.mocked(load).mockImplementation(failFor('custom-eyes', texture))
+    await expect(getFacialFeatures(scene, [customEyes, features[1]], BodyShape.MALE)).rejects.toEqual(
+      new Error(`Could not load the ${kind} of the eyes: ${failure.message}`),
     )
   })
 })
