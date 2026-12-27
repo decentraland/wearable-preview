@@ -1,16 +1,33 @@
 import { AbstractMesh, Color3, Orientation, PBRMaterial, Scene, StandardMaterial, Texture } from '@babylonjs/core'
 import { PreviewConfig, BodyShape, WearableCategory, WearableDefinition } from '@dcl/schemas'
+import { captureException } from '../sentry'
 import { hexToColor } from './utils'
 import { Asset, loadMask, loadTexture } from './scene'
 import { isCategory } from './utils'
+
+/**
+ * Waits for a texture, or reports why it failed and resolves to null: as with the models, the avatar is shown
+ * without it. Babylon rejects with a plain `{ message, exception }` object, so it's reported as an Error.
+ */
+async function textureOrNull(texture: Promise<Texture | null>, feature: WearableDefinition, phase: string) {
+  try {
+    return await texture
+  } catch (error) {
+    const reason = (error as { message?: string } | undefined)?.message ?? String(error)
+    console.warn(reason)
+    captureException(new Error(`Could not load a facial feature: ${reason}`), { phase, wearable: feature.id })
+    return null
+  }
+}
 
 function getCategoryLoader(scene: Scene, features: WearableDefinition[], bodyShape: BodyShape) {
   return async (category: WearableCategory) => {
     const feature = features.find(isCategory(category))
     if (feature) {
-      return Promise.all([loadTexture(scene, feature, bodyShape), loadMask(scene, feature, bodyShape)]) as Promise<
-        [Texture | null, Texture | null]
-      >
+      return Promise.all([
+        textureOrNull(loadTexture(scene, feature, bodyShape), feature, 'loadFacialFeatureTexture'),
+        textureOrNull(loadMask(scene, feature, bodyShape), feature, 'loadFacialFeatureMask'),
+      ])
     }
     return [null, null] as [null, null]
   }
