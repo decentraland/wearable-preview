@@ -1,5 +1,5 @@
 import { AbstractMesh, Color3, Orientation, PBRMaterial, Scene, StandardMaterial, Texture } from '@babylonjs/core'
-import { PreviewConfig, BodyShape, WearableCategory, WearableDefinition } from '@dcl/schemas'
+import { PreviewConfig, WearableCategory, WearableDefinition } from '@dcl/schemas'
 import { captureException } from '../sentry'
 import { hexToColor } from './utils'
 import { Asset, loadMask, loadTexture } from './scene'
@@ -7,34 +7,43 @@ import { isCategory } from './utils'
 
 /**
  * Waits for a texture, or reports why it failed and resolves to null: as with the models, the avatar is shown
- * without it. Babylon rejects with a plain `{ message, exception }` object, so it's reported as an Error.
+ * without it. The item being previewed is the exception: the preview fails, so it's never captured without the item.
  */
-async function textureOrNull(texture: Promise<Texture | null>, feature: WearableDefinition, phase: string) {
+async function textureOrNull(
+  texture: Promise<Texture | null>,
+  feature: WearableDefinition,
+  kind: 'texture' | 'mask',
+  config: PreviewConfig,
+) {
   try {
     return await texture
-  } catch (error) {
-    const reason = (error as { message?: string } | undefined)?.message ?? String(error)
-    console.warn(reason)
-    captureException(new Error(`Could not load a facial feature: ${reason}`), { phase, wearable: feature.id })
+  } catch (cause) {
+    // Babylon rejects with a plain `{ message, exception }` object
+    const reason = (cause as { message?: string } | undefined)?.message ?? String(cause)
+    const error =
+      cause instanceof Error ? cause : new Error(`Could not load the ${kind} of the ${feature.data.category}: ${reason}`)
+    if (feature.id === config.item?.id) throw error
+    console.warn(error.message)
+    captureException(error, { phase: 'loadFacialFeature', kind, wearable: feature.id, bodyShape: config.bodyShape })
     return null
   }
 }
 
-function getCategoryLoader(scene: Scene, features: WearableDefinition[], bodyShape: BodyShape) {
+function getCategoryLoader(scene: Scene, features: WearableDefinition[], config: PreviewConfig) {
   return async (category: WearableCategory) => {
     const feature = features.find(isCategory(category))
     if (feature) {
       return Promise.all([
-        textureOrNull(loadTexture(scene, feature, bodyShape), feature, 'loadFacialFeatureTexture'),
-        textureOrNull(loadMask(scene, feature, bodyShape), feature, 'loadFacialFeatureMask'),
+        textureOrNull(loadTexture(scene, feature, config.bodyShape), feature, 'texture', config),
+        textureOrNull(loadMask(scene, feature, config.bodyShape), feature, 'mask', config),
       ])
     }
     return [null, null] as [null, null]
   }
 }
 
-export async function getFacialFeatures(scene: Scene, features: WearableDefinition[], bodyShape: BodyShape) {
-  const loadCategory = getCategoryLoader(scene, features, bodyShape)
+export async function getFacialFeatures(scene: Scene, features: WearableDefinition[], config: PreviewConfig) {
+  const loadCategory = getCategoryLoader(scene, features, config)
   const [eyes, eyebrows, mouth] = await Promise.all([
     loadCategory(WearableCategory.EYES),
     loadCategory(WearableCategory.EYEBROWS),
